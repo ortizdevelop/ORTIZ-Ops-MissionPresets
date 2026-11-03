@@ -23,7 +23,7 @@ namespace MissionPresets
     [BepInPlugin("ortiz.missionpresets", "ORTIZ Ops - MissionPresets", Version)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         internal static ManualLogSource Log;
         internal static Plugin I;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
@@ -49,6 +49,7 @@ namespace MissionPresets
             {
             }
             L.BindLanguage(Config);
+            Theme.Bind(Config);
             ToggleKey = L.Bind(Config, "Controls", "Управление", "Show / hide panel", "Показать/скрыть панель", new KeyboardShortcut(KeyCode.F9),
                 "Presets panel on the mission selection screen", "Панель пресетов на экране выбора миссии");
             storePath = Path.Combine(Paths.ConfigPath, "MissionPresets", "presets.json");

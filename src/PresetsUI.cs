@@ -37,35 +37,50 @@ namespace MissionPresets
             }
         }
 
+        private int stylesFor = -1;
+        private GUIStyle accentLabel, accentValue, tileOn;
+
         private void Styles()
         {
-            if (head != null) return;
-            head = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, fontSize = 14 };
-            ok = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
-            ok.normal.textColor = new Color(0.45f, 1f, 0.45f);
-            small = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = true };
+            if (head != null && stylesFor == Theme.Version) return;
+            stylesFor = Theme.Version;
+            head = Theme.Header;
+            ok = Theme.OkLabel;
+            small = Theme.Small;
+            accentLabel = new GUIStyle(Theme.Header);
+            accentLabel.normal.textColor = Theme.AccentColor;
+            accentValue = new GUIStyle(Theme.Value);
+            accentValue.normal.textColor = Theme.AccentColor;
+            tileOn = new GUIStyle(Theme.TileBox);
+            tileOn.normal.background = Theme.Tex(new Color(0.18f, 0.19f, 0.22f));
         }
 
         private void OnGUI()
         {
             var picker = Plugin.Picker();
             if (picker == null) return;
+            Theme.Apply();
             Styles();
             if (!visible)
             {
-                if (GUI.Button(new Rect(Screen.width - 190, 60, 180, 26), L.T("Mission presets (", "Пресеты миссии (") + Plugin.ToggleKey.Value + ")")) visible = true;
+                var br = new Rect(Screen.width - 200, 60, 190, 30);
+                if (GUI.Button(br, L.T("Mission presets (", "Пресеты миссии (") + Plugin.ToggleKey.Value + ")")) visible = true;
+                GUI.DrawTexture(new Rect(br.x, br.y, 3f, br.height), Theme.Tex(Theme.AccentColor));
                 return;
             }
-            rect = GUILayout.Window(0x4D5053, rect, Draw, L.T("ORTIZ Ops - MissionPresets — mission settings presets", "ORTIZ Ops - MissionPresets — пресеты настроек миссии"));
+            rect.width = Mathf.Max(rect.width, 540f);
+            rect = GUILayout.Window(0x4D5053, rect, Draw, "", Theme.Window);
             if (editing && selected >= 0 && selected < Store.presets.Count)
             {
-                var er = new Rect(rect.x - 470, rect.y, 460, Mathf.Min(Screen.height - rect.y - 20, 760));
+                var er = new Rect(rect.x - 500, rect.y, 490, Mathf.Min(Screen.height - rect.y - 20, 760));
                 if (er.x < 0) er.x = rect.xMax + 10;
-                GUILayout.Window(0x4D5054, er, DrawEditor, L.T("Editor: ", "Редактор: ") + Store.presets[selected].name);
+                GUILayout.Window(0x4D5054, er, DrawEditor, "", Theme.Window);
             }
             if (note != null && Time.unscaledTime < noteUntil)
             {
-                GUI.Box(new Rect(Screen.width * 0.5f - 300, Screen.height - 90, 600, 30), note);
+                var nr = new Rect(Screen.width * 0.5f - 300, Screen.height - 90, 600, 34);
+                GUI.Box(nr, note, Theme.Toast);
+                GUI.DrawTexture(new Rect(nr.x, nr.y, 3f, nr.height), Theme.Tex(Theme.AccentColor));
             }
         }
 
@@ -73,35 +88,44 @@ namespace MissionPresets
         {
             var picker = Plugin.Picker();
             var m = picker?.Mission;
-            GUILayout.Label(L.T("Mission: ", "Миссия: ") + (m != null ? m.Name : L.T("not selected", "не выбрана")), head);
+            GUILayout.BeginVertical(Theme.Content);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"ORTIZ <color=#{Theme.AccentHex}>OPS</color>", Theme.Title);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("MISSIONPRESETS", Theme.Caps);
+            GUILayout.EndHorizontal();
+            GUILayout.Label(L.T("MISSION", "МИССИЯ"), Theme.Caps);
+            GUILayout.Label(m != null ? m.Name : L.T("not selected", "не выбрана"), head);
+            Theme.Rule();
+            GUILayout.Space(6);
 
             // ---- auto apply
             GUILayout.BeginHorizontal();
-            GUILayout.Label(L.T("Apply automatically:", "Применять автоматически:"), GUILayout.Width(180));
+            GUILayout.Label(L.T("Apply automatically", "Применять автоматически"), Theme.RowLabel, GUILayout.Width(180));
             var names = new List<string> { L.T("off", "выкл") };
             names.AddRange(Store.presets.Select(p => p.name));
             int cur = string.IsNullOrEmpty(Store.autoApply) ? 0 : Mathf.Max(0, names.IndexOf(Store.autoApply));
-            if (GUILayout.Button("◄", GUILayout.Width(26))) { int ni = (cur - 1 + names.Count) % names.Count; SetAuto(ni == 0 ? "" : names[ni]); }
-            GUILayout.Label(names[cur], cur == 0 ? GUI.skin.label : ok, GUILayout.Width(170));
-            if (GUILayout.Button("►", GUILayout.Width(26))) { int ni = (cur + 1) % names.Count; SetAuto(ni == 0 ? "" : names[ni]); }
+            if (GUILayout.Button("◄", Theme.PrimaryMini, GUILayout.Width(34))) { int ni = (cur - 1 + names.Count) % names.Count; SetAuto(ni == 0 ? "" : names[ni]); }
+            GUILayout.Label(names[cur], cur == 0 ? Theme.Value : accentValue, GUILayout.ExpandWidth(true));
+            if (GUILayout.Button("►", Theme.PrimaryMini, GUILayout.Width(34))) { int ni = (cur + 1) % names.Count; SetAuto(ni == 0 ? "" : names[ni]); }
             GUILayout.EndHorizontal();
             GUILayout.Label(L.T("This preset is applied by itself whenever you select a mission. You can still tweak things in the game's Customize Mission window afterwards.", "При выборе любой миссии этот пресет применяется сам. Потом можно поправить что-то в окне игры «Настроить миссию»."), small);
 
             // ---- list
             GUILayout.Space(6);
-            scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
+            scroll = Theme.Scroll(scroll, GUILayout.ExpandHeight(true));
             if (Store.presets.Count == 0) GUILayout.Label(L.T("No presets yet. Set up a mission in the game's window and press \"Save current mission settings as a new preset\".", "Пресетов пока нет. Настрой миссию в окне игры и нажми «Сохранить текущие настройки миссии как новый пресет»."), small);
             for (int i = 0; i < Store.presets.Count; i++)
             {
                 var p = Store.presets[i];
-                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.BeginVertical(selected == i ? tileOn : Theme.TileBox);
                 GUILayout.BeginHorizontal();
-                bool sel = GUILayout.Toggle(selected == i, "", GUILayout.Width(18));
+                bool sel = GUILayout.Toggle(selected == i, "", GUILayout.Width(24));
                 if (sel && selected != i) { selected = i; newName = p.name; textCache.Clear(); }
-                GUILayout.Label(p.name + (Store.autoApply == p.name ? L.T("  [auto]", "  [авто]") : ""), selected == i ? ok : GUI.skin.label);
+                GUILayout.Label(p.name + (Store.autoApply == p.name ? $"  <color=#{Theme.AccentHex}>" + L.T("AUTO", "АВТО") + "</color>" : ""), head);
                 GUILayout.FlexibleSpace();
                 GUI.enabled = m != null;
-                if (GUILayout.Button(L.T("Apply", "Применить"), GUILayout.Width(90)))
+                if (GUILayout.Button(L.T("Apply", "Применить"), Theme.Primary, GUILayout.Width(110)))
                 {
                     Plugin.ApplyToPicker(p, out var msg);
                     Notify(msg);
@@ -111,20 +135,25 @@ namespace MissionPresets
                 if (selected == i)
                 {
                     GUILayout.Label(L.T("Taken from mission: ", "Снят с миссии: ") + (string.IsNullOrEmpty(p.capturedFrom) ? "—" : p.capturedFrom), small);
+                    GUILayout.Space(4);
+                    GUILayout.Label(L.T("WHAT TO APPLY", "ЧТО ПРИМЕНЯТЬ"), Theme.Caps);
                     GUILayout.BeginHorizontal();
-                    p.applyParameters = GUILayout.Toggle(p.applyParameters, L.T(" Parameters", " Параметры"));
-                    p.applyEnvironment = GUILayout.Toggle(p.applyEnvironment, L.T(" Environment", " Окружение"));
-                    p.applyFactions = GUILayout.Toggle(p.applyFactions, L.T(" Factions", " Фракции"));
+                    p.applyParameters = GUILayout.Toggle(p.applyParameters, L.T("Parameters", "Параметры"));
+                    p.applyEnvironment = GUILayout.Toggle(p.applyEnvironment, L.T("Environment", "Окружение"));
+                    p.applyFactions = GUILayout.Toggle(p.applyFactions, L.T("Factions", "Фракции"));
+                    GUILayout.FlexibleSpace();
                     GUILayout.EndHorizontal();
                     GUILayout.BeginHorizontal();
                     GUI.enabled = p.applyFactions;
-                    p.applySupplies = GUILayout.Toggle(p.applySupplies, L.T(" Faction unit supplies", " Запасы техники фракций"));
-                    p.applyRestrictions = GUILayout.Toggle(p.applyRestrictions, L.T(" Aircraft / weapon restrictions", " Запреты самолётов/оружия"));
+                    p.applySupplies = GUILayout.Toggle(p.applySupplies, L.T("Faction unit supplies", "Запасы техники фракций"));
+                    p.applyRestrictions = GUILayout.Toggle(p.applyRestrictions, L.T("Aircraft / weapon bans", "Запреты самолётов и оружия"));
                     GUI.enabled = true;
+                    GUILayout.FlexibleSpace();
                     GUILayout.EndHorizontal();
+                    GUILayout.Space(4);
                     GUILayout.BeginHorizontal();
-                    newName = GUILayout.TextField(newName ?? "", GUILayout.Width(200));
-                    if (GUILayout.Button(L.T("Rename", "Переименовать"), GUILayout.Width(110)) && !string.IsNullOrWhiteSpace(newName))
+                    newName = GUILayout.TextField(newName ?? "", GUILayout.ExpandWidth(true));
+                    if (GUILayout.Button(L.T("Rename", "Переименовать"), GUILayout.Width(150)) && !string.IsNullOrWhiteSpace(newName))
                     {
                         if (Store.autoApply == p.name) Store.autoApply = newName.Trim();
                         p.name = newName.Trim();
@@ -133,7 +162,7 @@ namespace MissionPresets
                     GUILayout.EndHorizontal();
                     GUILayout.BeginHorizontal();
                     GUI.enabled = m != null;
-                    if (GUILayout.Button(L.T("Overwrite from current mission", "Перезаписать из текущей миссии")))
+                    if (GUILayout.Button(L.T("Overwrite from mission", "Перезаписать из миссии"), GUILayout.ExpandWidth(true)))
                     {
                         p.RecaptureFrom(m);
                         textCache.Clear();
@@ -141,8 +170,8 @@ namespace MissionPresets
                         Notify(L.T($"Preset \"{p.name}\" updated with the settings of \"{m.Name}\"", $"Пресет «{p.name}» обновлён настройками «{m.Name}»"));
                     }
                     GUI.enabled = true;
-                    if (GUILayout.Button(editing ? L.T("Close editor", "Закрыть редактор") : L.T("Edit", "Редактировать"), GUILayout.Width(130))) editing = !editing;
-                    if (GUILayout.Button(L.T("Delete", "Удалить"), GUILayout.Width(70)))
+                    if (GUILayout.Button(editing ? L.T("Close editor", "Закрыть редактор") : L.T("Edit", "Редактировать"), GUILayout.Width(150))) editing = !editing;
+                    if (GUILayout.Button(L.T("Delete", "Удалить"), GUILayout.Width(90)))
                     {
                         if (Store.autoApply == p.name) Store.autoApply = "";
                         Store.presets.RemoveAt(i);
@@ -157,12 +186,17 @@ namespace MissionPresets
                     GUILayout.EndHorizontal();
                 }
                 GUILayout.EndVertical();
+                if (selected == i && Event.current.type == EventType.Repaint)
+                {
+                    var tr = GUILayoutUtility.GetLastRect();
+                    GUI.DrawTexture(new Rect(tr.x, tr.y, 3f, tr.height), Theme.Tex(Theme.AccentColor));
+                }
             }
             GUILayout.EndScrollView();
 
             // ---- new
             GUI.enabled = m != null;
-            if (GUILayout.Button(L.T("Save current mission settings as a new preset", "Сохранить текущие настройки миссии как новый пресет"), GUILayout.Height(28)))
+            if (GUILayout.Button(L.T("Save current mission settings as a new preset", "Сохранить текущие настройки миссии как новый пресет"), Theme.Primary, GUILayout.Height(34)))
             {
                 string baseName = m.Name ?? L.T("Preset", "Пресет");
                 string name = baseName;
@@ -177,10 +211,11 @@ namespace MissionPresets
             GUI.enabled = true;
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(L.T("Save changes", "Сохранить изменения"))) { Plugin.I.Save(); Notify(L.T("Presets saved", "Пресеты сохранены")); }
-            if (GUILayout.Button(L.Ru ? "Language: English" : "Язык: русский", GUILayout.Width(150))) L.Language.Value = L.Ru ? UiLanguage.English : UiLanguage.Russian;
+            if (GUILayout.Button(L.Ru ? "EN" : "RU", GUILayout.Width(44))) L.Language.Value = L.Ru ? UiLanguage.English : UiLanguage.Russian;
             if (GUILayout.Button(L.T("Hide (", "Скрыть (") + Plugin.ToggleKey.Value + ")")) visible = false;
             GUILayout.EndHorizontal();
-            GUI.DragWindow(new Rect(0, 0, 10000, 22));
+            GUILayout.EndVertical();
+            GUI.DragWindow(new Rect(0, 0, 10000, 48));
         }
 
         private void SetAuto(string name)
@@ -213,22 +248,27 @@ namespace MissionPresets
         private void DrawEditor(int id)
         {
             var p = Store.presets[selected];
-            editScroll = GUILayout.BeginScrollView(editScroll, GUILayout.ExpandHeight(true));
-            GUILayout.Label(L.T("— Parameters —", "— Параметры —"), head);
+            GUILayout.BeginVertical(Theme.Content);
+            GUILayout.Label(L.T("EDITOR", "РЕДАКТОР"), Theme.Caps);
+            GUILayout.Label(p.name, Theme.Title);
+            Theme.Rule();
+            editScroll = Theme.Scroll(editScroll, GUILayout.ExpandHeight(true));
+            GUILayout.Label(L.T("PARAMETERS", "ПАРАМЕТРЫ"), accentLabel);
             Fields(p.parameters, selected + ".par");
-            GUILayout.Label(L.T("— Environment —", "— Окружение —"), head);
+            GUILayout.Label(L.T("ENVIRONMENT", "ОКРУЖЕНИЕ"), accentLabel);
             Fields(p.environment, selected + ".env");
             foreach (var f in p.factions)
             {
-                GUILayout.Label(L.T("— Faction: ", "— Фракция: ") + f.factionName + " —", head);
+                GUILayout.Label(L.T("FACTION ", "ФРАКЦИЯ ") + f.factionName, accentLabel);
                 Fields(f, selected + ".fac." + f.factionName);
                 GUILayout.Label(L.T($"Unit supplies: {f.supplies.Count} entries, restricted aircraft: {f.restrictedAircraft.Count}, weapons: {f.restrictedWeapons.Count} (changed via \"Overwrite from current mission\")", $"Запасы техники: {f.supplies.Count} позиций, запрещено самолётов: {f.restrictedAircraft.Count}, оружия: {f.restrictedWeapons.Count} (меняются через «Перезаписать из текущей миссии»)"), small);
             }
             GUILayout.EndScrollView();
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(L.T("Save", "Сохранить"))) { Plugin.I.Save(); Notify(L.T("Preset saved", "Пресет сохранён")); }
+            if (GUILayout.Button(L.T("Save", "Сохранить"), Theme.Primary)) { Plugin.I.Save(); Notify(L.T("Preset saved", "Пресет сохранён")); }
             if (GUILayout.Button(L.T("Close", "Закрыть"))) { Plugin.I.Save(); editing = false; }
             GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
         }
 
         private void Fields(object obj, string prefix)
@@ -238,11 +278,11 @@ namespace MissionPresets
                 if (fi.FieldType != typeof(float) && fi.FieldType != typeof(int) && fi.FieldType != typeof(bool)) continue;
                 string label = Labels.TryGetValue(fi.Name, out var l) ? L.T(l.en, l.ru) : fi.Name;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(label, GUILayout.Width(250));
+                GUILayout.Label(label, Theme.RowLabel, GUILayout.Width(260));
                 if (fi.FieldType == typeof(bool))
                 {
                     bool v = (bool)fi.GetValue(obj);
-                    bool nv = GUILayout.Toggle(v, v ? L.T(" yes", " да") : L.T(" no", " нет"));
+                    bool nv = GUILayout.Toggle(v, v ? L.T("yes", "да") : L.T("no", "нет"));
                     if (nv != v) fi.SetValue(obj, nv);
                 }
                 else
@@ -252,7 +292,7 @@ namespace MissionPresets
                         ? ((int)fi.GetValue(obj)).ToString(CultureInfo.InvariantCulture)
                         : ((float)fi.GetValue(obj)).ToString("0.###", CultureInfo.InvariantCulture);
                     if (!textCache.TryGetValue(key, out var text)) text = shown;
-                    string nt = GUILayout.TextField(text, GUILayout.Width(120));
+                    string nt = GUILayout.TextField(text, GUILayout.Width(130));
                     textCache[key] = nt;
                     string norm = nt.Replace(',', '.');
                     if (fi.FieldType == typeof(int) && int.TryParse(norm, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv)) fi.SetValue(obj, iv);
