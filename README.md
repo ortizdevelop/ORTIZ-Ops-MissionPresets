@@ -61,6 +61,7 @@ Tired of setting starting money, income, AI skill, weather and time of day every
 | Setting | Default |
 |---|---|
 | Show / hide panel | **F9** |
+| Accent colour (*0. Interface*) | Orange |
 
 Presets are stored in `BepInEx/config/MissionPresets/presets.json` — you can back it up or share it with friends.
 
