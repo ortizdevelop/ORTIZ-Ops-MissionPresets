@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using Newtonsoft.Json;
-using NuclearOption.SavedMission;
+using NuclearOption.MissionEditorScripts;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MissionPresets
 {
@@ -23,7 +23,7 @@ namespace MissionPresets
     [BepInPlugin("ortiz.missionpresets", "ORTIZ Ops - MissionPresets", Version)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
         internal static ManualLogSource Log;
         internal static Plugin I;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
@@ -51,7 +51,7 @@ namespace MissionPresets
             L.BindLanguage(Config);
             Theme.Bind(Config);
             ToggleKey = L.Bind(Config, "Controls", "Управление", "Show / hide panel", "Показать/скрыть панель", new KeyboardShortcut(KeyCode.F9),
-                "Presets panel on the mission selection screen", "Панель пресетов на экране выбора миссии");
+                "Toggle presets inside Customize mission", "Показать или скрыть пресеты в окне настройки миссии");
             storePath = Path.Combine(Paths.ConfigPath, "MissionPresets", "presets.json");
             Load();
             try
@@ -62,10 +62,6 @@ namespace MissionPresets
             {
                 Log.LogError("Harmony: " + e);
             }
-            var go = new GameObject("[MissionPresets]");
-            DontDestroyOnLoad(go);
-            go.hideFlags = HideFlags.HideAndDontSave;
-            go.AddComponent<PresetsUI>();
             Log.LogInfo($"ORTIZ Ops - MissionPresets v{Version} loaded, {Store.presets.Count} presets");
         }
 
@@ -98,25 +94,8 @@ namespace MissionPresets
             }
         }
 
-        internal static MissionPicker Picker()
+        internal static bool ApplyToPicker(MissionPicker picker, Preset preset, out string message)
         {
-            try
-            {
-                var p = SceneSingleton<MissionPicker>.i;
-                return p != null && p.isActiveAndEnabled ? p : null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        /// <summary>Applies the preset to the mission chosen in the picker, the same way the game's own
-        /// "Customize mission" window stores its changes (a temp copy of the mission).</summary>
-        internal static bool ApplyToPicker(Preset preset, out string message)
-        {
-            message = null;
-            var picker = SceneSingleton<MissionPicker>.i;
             var m = picker != null ? picker.Mission : null;
             if (m == null)
             {
@@ -127,17 +106,6 @@ namespace MissionPresets
             {
                 // the game starts exactly this Mission object (SinglePlayerMenu / lobby), so editing it in place is enough
                 string what = preset.ApplyTo(m);
-                // keep the game's "Customize mission" window pointed at the same object, so it shows the preset values
-                try
-                {
-                    foreach (var menu in Resources.FindObjectsOfTypeAll<CustomizeMissionMenu>())
-                    {
-                        if (menu != null && menu.gameObject.scene.IsValid()) menu.SetMission(m);
-                    }
-                }
-                catch
-                {
-                }
                 message = L.T($"Preset \"{preset.name}\" applied to \"{m.Name}\": {what}", $"Пресет «{preset.name}» применён к «{m.Name}»: {what}");
                 Log.LogInfo(message);
                 return true;
@@ -147,6 +115,39 @@ namespace MissionPresets
                 Log.LogError("Apply failed: " + e);
                 message = L.T("Error: ", "Ошибка: ") + e.Message;
                 return false;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CustomizeMissionMenu), "OpenCustomizeMenu")]
+    internal static class CustomizeMissionMenu_Open_Patch
+    {
+        private static void Prefix(CustomizeMissionMenu __instance, MissionPicker ___missionsPicker)
+        {
+            // CloseCustomizeMenu replaces the picker's mission with a temporary copy
+            // without notifying the tabs. Reopen on that copy, just like the presets.
+            if (___missionsPicker != null && ___missionsPicker.Mission != null)
+                __instance.SetMission(___missionsPicker.Mission);
+        }
+
+        private static void Postfix(GameObject ___holder, Button ___closeButton, MissionPicker ___missionsPicker,
+            MissionSettingsTab ___parametersTab, EnvironmentTab ___environmentTab, FactionSettingsTab ___factionTab)
+        {
+            if (___holder == null || ___holder.GetComponent<PresetsUI>() != null) return;
+            try
+            {
+                var ui = ___holder.AddComponent<PresetsUI>();
+                ui.Bind(___missionsPicker, ___closeButton, () =>
+                {
+                    var m = ___missionsPicker.Mission;
+                    ___parametersTab.SetMission(m);
+                    ___environmentTab.SetMission(m);
+                    ___factionTab.SetMission(m);
+                });
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Customize mission integration: " + e);
             }
         }
     }
@@ -163,7 +164,7 @@ namespace MissionPresets
                 if (store == null || string.IsNullOrEmpty(store.autoApply) || __instance.Mission == null) return;
                 var p = store.presets.FirstOrDefault(x => x.name == store.autoApply);
                 if (p == null) return;
-                if (Plugin.ApplyToPicker(p, out var msg)) PresetsUI.Notify(msg);
+                Plugin.ApplyToPicker(__instance, p, out _);
             }
             catch (Exception e)
             {

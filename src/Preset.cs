@@ -63,10 +63,11 @@ namespace MissionPresets
         public float timeFactor;
         public float weatherIntensity;
         public float cloudAltitude = 1800f;
+        public float? cloudRandom; // absent from pre-0.35 presets: leave the mission value alone
         public float windSpeed;
         public float windTurbulence;
         public float windHeading;
-        public float windRandomHeading;
+        public float windRandomHeading; // presets use degrees, 0.35 uses a fraction of 180°
         public float moonPhase = 14f;
 
         public static EnvironmentData From(MissionEnvironment e) => new EnvironmentData
@@ -75,10 +76,11 @@ namespace MissionPresets
             timeFactor = e.timeFactor,
             weatherIntensity = e.weatherIntensity,
             cloudAltitude = e.cloudAltitude,
+            cloudRandom = e.cloudRandom,
             windSpeed = e.windSpeed,
             windTurbulence = e.windTurbulence,
             windHeading = e.windHeading,
-            windRandomHeading = e.windRandomHeading,
+            windRandomHeading = e.windRandom * 180f,
             moonPhase = e.moonPhase
         };
 
@@ -88,10 +90,11 @@ namespace MissionPresets
             e.timeFactor = timeFactor;
             e.weatherIntensity = weatherIntensity;
             e.cloudAltitude = cloudAltitude;
+            if (cloudRandom.HasValue) e.cloudRandom = cloudRandom.Value;
             e.windSpeed = windSpeed;
             e.windTurbulence = windTurbulence;
             e.windHeading = windHeading;
-            e.windRandomHeading = windRandomHeading;
+            e.windRandom = windRandomHeading / 180f;
             e.moonPhase = moonPhase;
         }
     }

@@ -3,24 +3,29 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MissionPresets
 {
     internal class PresetsUI : MonoBehaviour
     {
-        private static string note;
-        private static float noteUntil;
+        private MissionPicker picker;
+        private Action refreshTabs;
+        private TMP_Text buttonLabel;
+        private string note;
+        private float noteUntil;
 
-        public static void Notify(string text)
+        private void Notify(string text)
         {
             note = text;
             noteUntil = Time.unscaledTime + 5f;
         }
 
-        private bool visible = true;
+        private bool visible;
         private bool editing;
-        private Rect rect = new Rect(Screen.width - 470, 90, 450, 560);
+        private Rect rect;
         private Vector2 scroll, editScroll;
         private int selected = -1;
         private string newName = "";
@@ -29,12 +34,70 @@ namespace MissionPresets
 
         private PresetStore Store => Plugin.I.Store;
 
+        internal void Bind(MissionPicker owner, Button close, Action refresh)
+        {
+            picker = owner;
+            refreshTabs = refresh;
+            if (close == null || close.GetComponentInChildren<TMP_Text>(true) == null)
+            {
+                Plugin.Log.LogWarning("Cannot find the Customize mission button template. Use " + Plugin.ToggleKey.Value);
+                return;
+            }
+
+            // Both the single-player menu and the lobby use a centered Close button.
+            // Keep its anchors, pivot, navigation styling and canvas scaling.
+            var button = Instantiate(close, close.transform.parent, false);
+            button.name = "ORTIZ Mission Presets";
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(Toggle);
+            var source = (RectTransform)close.transform;
+            var target = (RectTransform)button.transform;
+            target.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 210f);
+            target.anchoredPosition = source.anchoredPosition +
+                Vector2.left * (source.rect.width * source.pivot.x + 12f + target.rect.width * (1f - target.pivot.x));
+            buttonLabel = button.GetComponentInChildren<TMP_Text>(true);
+            buttonLabel.enableAutoSizing = true;
+            buttonLabel.fontSizeMax = close.GetComponentInChildren<TMP_Text>(true).fontSize;
+            UpdateLabel();
+        }
+
+        private void UpdateLabel()
+        {
+            if (buttonLabel != null) buttonLabel.text = L.T("Mission presets", "Пресеты миссии");
+        }
+
+        private void LanguageChanged(object sender, EventArgs args) => UpdateLabel();
+
+        private void OnEnable()
+        {
+            L.Language.SettingChanged += LanguageChanged;
+            UpdateLabel();
+        }
+
+        private void OnDisable()
+        {
+            L.Language.SettingChanged -= LanguageChanged;
+            Hide();
+        }
+
+        private void Hide()
+        {
+            visible = editing = false;
+            note = null;
+        }
+
+        private void Toggle()
+        {
+            if (visible) { Hide(); return; }
+            if (!isActiveAndEnabled || picker == null || picker.Mission == null) return;
+            float height = Mathf.Min(560f, Screen.height - 120f);
+            rect = new Rect(Mathf.Max(0, Screen.width - 560), Mathf.Min(90f, Screen.height - height - 110f), 540f, height);
+            visible = true;
+        }
+
         private void Update()
         {
-            if (Plugin.Picker() != null && Plugin.ToggleKey.Value.IsDown())
-            {
-                visible = !visible;
-            }
+            if (Plugin.ToggleKey.Value.IsDown()) Toggle();
         }
 
         private int stylesFor = -1;
@@ -57,28 +120,21 @@ namespace MissionPresets
 
         private void OnGUI()
         {
-            var picker = Plugin.Picker();
-            if (picker == null) return;
+            if (!visible || picker == null || !picker.isActiveAndEnabled) return;
             Theme.Apply();
             Styles();
-            if (!visible)
-            {
-                var br = new Rect(Screen.width - 200, 60, 190, 30);
-                if (GUI.Button(br, L.T("Mission presets (", "Пресеты миссии (") + Plugin.ToggleKey.Value + ")")) visible = true;
-                GUI.DrawTexture(new Rect(br.x, br.y, 3f, br.height), Theme.Tex(Theme.AccentColor));
-                return;
-            }
-            rect.width = Mathf.Max(rect.width, 540f);
             rect = GUILayout.Window(0x4D5053, rect, Draw, "", Theme.Window);
+            rect.x = Mathf.Clamp(rect.x, 0, Mathf.Max(0, Screen.width - rect.width));
+            rect.y = Mathf.Clamp(rect.y, 0, Mathf.Max(0, Screen.height - rect.height - 100f));
             if (editing && selected >= 0 && selected < Store.presets.Count)
             {
-                var er = new Rect(rect.x - 500, rect.y, 490, Mathf.Min(Screen.height - rect.y - 20, 760));
-                if (er.x < 0) er.x = rect.xMax + 10;
+                var er = new Rect(rect.x - 500, rect.y, 490, Mathf.Min(Screen.height - rect.y - 100, 760));
+                if (er.x < 0) er.x = Mathf.Min(rect.xMax + 10, Screen.width - er.width);
                 GUILayout.Window(0x4D5054, er, DrawEditor, "", Theme.Window);
             }
             if (note != null && Time.unscaledTime < noteUntil)
             {
-                var nr = new Rect(Screen.width * 0.5f - 300, Screen.height - 90, 600, 34);
+                var nr = new Rect(Screen.width * 0.5f - 300, 8, 600, 34);
                 GUI.Box(nr, note, Theme.Toast);
                 GUI.DrawTexture(new Rect(nr.x, nr.y, 3f, nr.height), Theme.Tex(Theme.AccentColor));
             }
@@ -86,7 +142,6 @@ namespace MissionPresets
 
         private void Draw(int id)
         {
-            var picker = Plugin.Picker();
             var m = picker?.Mission;
             GUILayout.BeginVertical(Theme.Content);
             GUILayout.BeginHorizontal();
@@ -127,7 +182,7 @@ namespace MissionPresets
                 GUI.enabled = m != null;
                 if (GUILayout.Button(L.T("Apply", "Применить"), Theme.Primary, GUILayout.Width(110)))
                 {
-                    Plugin.ApplyToPicker(p, out var msg);
+                    if (Plugin.ApplyToPicker(picker, p, out var msg)) refreshTabs();
                     Notify(msg);
                 }
                 GUI.enabled = true;
@@ -212,7 +267,7 @@ namespace MissionPresets
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(L.T("Save changes", "Сохранить изменения"))) { Plugin.I.Save(); Notify(L.T("Presets saved", "Пресеты сохранены")); }
             if (GUILayout.Button(L.Ru ? "EN" : "RU", GUILayout.Width(44))) L.Language.Value = L.Ru ? UiLanguage.English : UiLanguage.Russian;
-            if (GUILayout.Button(L.T("Hide (", "Скрыть (") + Plugin.ToggleKey.Value + ")")) visible = false;
+            if (GUILayout.Button(L.T("Hide (", "Скрыть (") + Plugin.ToggleKey.Value + ")")) Hide();
             GUILayout.EndHorizontal();
             GUILayout.EndVertical();
             GUI.DragWindow(new Rect(0, 0, 10000, 48));
@@ -228,6 +283,7 @@ namespace MissionPresets
 
         private static readonly Dictionary<string, (string en, string ru)> Labels = new Dictionary<string, (string en, string ru)>
         {
+            { "cloudRandom", ("Cloud variation (0–1)", "Разброс облачности (0–1)") },
             { "allowEventContent", ("Event content", "Ивентовый контент") }, { "playerMode", ("Player mode (0/1/2)", "Режим игроков (0/1/2)") }, { "playerStartingRank", ("Starting rank", "Стартовый ранг") },
             { "rankMultiplier", ("Rank multiplier", "Множитель ранга") }, { "allowRespawn", ("Respawn", "Возрождение") }, { "successfulSortieBonus", ("Successful sortie bonus", "Бонус за успешный вылет") },
             { "nuclearEscalationThreshold", ("Nuclear escalation threshold", "Порог ядерной эскалации") }, { "strategicEscalationThreshold", ("Strategic escalation threshold", "Порог стратегической эскалации") },
@@ -275,7 +331,8 @@ namespace MissionPresets
         {
             foreach (var fi in obj.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
-                if (fi.FieldType != typeof(float) && fi.FieldType != typeof(int) && fi.FieldType != typeof(bool)) continue;
+                bool optional = fi.FieldType == typeof(float?);
+                if (!optional && fi.FieldType != typeof(float) && fi.FieldType != typeof(int) && fi.FieldType != typeof(bool)) continue;
                 string label = Labels.TryGetValue(fi.Name, out var l) ? L.T(l.en, l.ru) : fi.Name;
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(label, Theme.RowLabel, GUILayout.Width(260));
@@ -290,13 +347,17 @@ namespace MissionPresets
                     string key = prefix + "." + fi.Name;
                     string shown = fi.FieldType == typeof(int)
                         ? ((int)fi.GetValue(obj)).ToString(CultureInfo.InvariantCulture)
-                        : ((float)fi.GetValue(obj)).ToString("0.###", CultureInfo.InvariantCulture);
+                        : ((float?)fi.GetValue(obj))?.ToString("0.###", CultureInfo.InvariantCulture) ?? "";
                     if (!textCache.TryGetValue(key, out var text)) text = shown;
                     string nt = GUILayout.TextField(text, GUILayout.Width(130));
                     textCache[key] = nt;
                     string norm = nt.Replace(',', '.');
-                    if (fi.FieldType == typeof(int) && int.TryParse(norm, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv)) fi.SetValue(obj, iv);
-                    else if (fi.FieldType == typeof(float) && float.TryParse(norm, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv)) fi.SetValue(obj, fv);
+                    if (nt != text)
+                    {
+                        if (optional && string.IsNullOrWhiteSpace(norm)) fi.SetValue(obj, null);
+                        else if (fi.FieldType == typeof(int) && int.TryParse(norm, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv)) fi.SetValue(obj, iv);
+                        else if ((optional || fi.FieldType == typeof(float)) && float.TryParse(norm, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv)) fi.SetValue(obj, fv);
+                    }
                 }
                 GUILayout.EndHorizontal();
             }
